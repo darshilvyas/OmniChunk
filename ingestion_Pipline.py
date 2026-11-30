@@ -168,10 +168,10 @@ def index_5sec_chunk(video_name,video_path, chunk_idx, pil_frames):
     chunk_vec = frame_embs.mean(axis=0)
     chunk_vec = chunk_vec / np.linalg.norm(chunk_vec)
 
-
+    print("CHUNK COLUMNS---->",chunk_vec)
     chunk_col.upsert(
         ids=[f"{chunk_id}_frames"],
-        embeddings=[chunk_vec.tolist()],
+        embeddings=chunk_vec.tolist(),
         metadatas=[ 
             {**base_meta, "type": "frames"}],
     )
@@ -232,7 +232,7 @@ def process_video_frame(video_path=r"C:\Users\darsh\Downloads\03_Videos\Stock_Fo
 
 
 if __name__ == '__main__':
-    process_video_frame(r"C:\Users\darsh\Downloads\2026-11-28-17-47-03.mp4")
+    process_video_frame(r"C:\Users\darsh\Downloads\x-eliakuratli-2114800098534387734.mp4")
     # print(get_frame(5))
     # print(torch.cuda.is_available())      
     # print(torch.__version__)              
