@@ -70,6 +70,7 @@ def flush_captions(wait_all=False):
                 continue
             if not caption:
                 continue
+            meta['caption'] = caption
             cap_vec = model.encode([caption], normalize_embeddings=True)[0]
             # add or replace
             chunk_col.upsert(
