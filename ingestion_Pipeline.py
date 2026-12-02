@@ -233,7 +233,7 @@ def process_video_frame(video_path=r"C:\Users\darsh\Downloads\03_Videos\Stock_Fo
 
 
 if __name__ == '__main__':
-    process_video_frame(r"C:\Users\darsh\Downloads\x-eliakuratli-2114800098534387734.mp4")
+    process_video_frame(r"C:\Users\darsh\Downloads\Video\GitHub Logo Lottie Animations Pack _ LottieFiles.mp4")
     # print(get_frame(5))
     # print(torch.cuda.is_available())      
     # print(torch.__version__)              

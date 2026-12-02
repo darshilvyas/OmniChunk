@@ -11,6 +11,26 @@ import os
 from dotenv import load_dotenv
 from collections import defaultdict
 
+load_dotenv()
+
+aiClient = genai.Client(api_key=os.environ['GOOGLE_API_KEY'])
+
+client = chromadb.PersistentClient(path="./Vision_RAG/video_db")
+frame_col = client.get_or_create_collection(
+    name="frames", metadata={"hnsw:space": "cosine"}
+)
+chunk_col = client.get_or_create_collection(
+    name="video_chunks", metadata={"hnsw:space": "cosine"})
+
+# load initally For faster throughput
+model = SentenceTransformer(
+    "google/embeddinggemma-2",
+    device="cuda",
+    model_kwargs={"dtype": torch.bfloat16},
+)
+print(model.device)   # should print cuda:0
+
+
 
 def rrf(frames, caps, k=60):
     # frames, caps = lists of {"document", "metadata", "distance"}, in rank order
@@ -58,27 +78,42 @@ def rrf(frames, caps, k=60):
 
 
 
-load_dotenv()
 
-aiClient = genai.Client(api_key=os.environ['GOOGLE_API_KEY'])
 
-client = chromadb.PersistentClient(path="./Vision_RAG/video_db")
-frame_col = client.get_or_create_collection(
-    name="frames", metadata={"hnsw:space": "cosine"}
-)
-chunk_col = client.get_or_create_collection(
-    name="video_chunks", metadata={"hnsw:space": "cosine"})
 
-# load initally For faster throughput
-model = SentenceTransformer(
-    "google/embeddinggemma-2",
-    device="cuda",
-    model_kwargs={"dtype": torch.bfloat16},
-)
-print(model.device)   # should print cuda:0
+def get_video_frames(chunks,query_embd):
+    temp_result=[]
+    unique=set()
+    final_res=[]
+    # keep the first rank chunk of each video
+    for chk in chunks:
+        if chk['metadata']['video'] not in unique:
+             unique.add(chk['metadata']['video'])
+             temp_result.append(chk)
+        else:
+             continue
+    for res in temp_result:
+        vid_frm=frame_col.get(where={
+            '$and':[
+                {'vid_id':res['metadata']['video']},
+                {'sec':{'$gte':res['metadata']['start_sec']}},
+                {'sec':{'$lte':res['metadata']['end_sec']}}
+            ]
+        },include=["embeddings", "documents", "metadatas"]
+        )
+        if vid_frm:
+            sort_frm = sorted(zip(vid_frm["metadatas"], vid_frm["embeddings"]) , key=lambda p: p[0]["sec"])
+            embd = np.array([e[1] for e in sort_frm])
+            scores = embd @ query_embd.reshape(-1)
+            res_frm = list(sort_frm[int(np.argmax(scores))])
+            res_frm[0]['video_path']=res['metadata']['video_path']
+            final_res.append(res_frm)
+    return final_res
 
-def get_video_frames(chunks):
-    pass
+
+
+
+        
 def get_video_chunks(query_embd=None):
   
     chunk_col_result = chunk_col.query(
@@ -130,15 +165,17 @@ def get_video_chunks(query_embd=None):
     # print(type(filtered_results_fchunk[0]), filtered_results_fchunk[0])
     # print(type(filtered_results_cap[0]), filtered_results_cap[0])
     top = rrf(filtered_results_fchunk, filtered_results_cap)
-    [ print(t['metadata'],t['score']) for t in top]
+    return top
    
 
 
 
 if __name__ == "__main__":
-    embd = model.encode(inputs="github",prompt_name="SearchQuery",normalize_embeddings=True)
-    get_video_chunks(embd)
-
+    embd = model.encode(inputs="greenscreen",prompt_name="SearchQuery",normalize_embeddings=True)
+    chunkcol=get_video_chunks(embd)
+    res = get_video_frames(chunkcol,embd)
+    [print(s[0]) for s in res]
+   
 # ## THE GOALS
 # 1 get the top 5 chunk from the video_chunks collection and by filtering the frames summary and then top 5 captions
 # 2 now perform Reciprocal Rank Fusion to get combine result 
