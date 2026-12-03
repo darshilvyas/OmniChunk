@@ -7,10 +7,9 @@ import numpy as np
 from google import genai
 from google.genai import types
 from dotenv import load_dotenv
-from sentence_transformers import SentenceTransformer
 import chromadb
 import hashlib
-import torch
+from config import Config
 import math
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -29,16 +28,7 @@ frame_col = client.get_or_create_collection(
 chunk_col = client.get_or_create_collection(
     name="video_chunks", metadata={"hnsw:space": "cosine"})
 
-# load initally For faster throughput
-model = SentenceTransformer(
-    "google/embeddinggemma-2",
-    device="cuda",
-    model_kwargs={"dtype": torch.bfloat16},
-)
-print(model.device)   # should print cuda:0
 
-# warm-up the first call is always slow
-model.encode([{"image": Image.new("RGB", (224, 224))}])
 WORKSPACE_PATH = "./Vision_RAG/video"
 
 def is_workspace_ready():
@@ -71,7 +61,7 @@ def flush_captions(wait_all=False):
             if not caption:
                 continue
             meta['caption'] = caption
-            cap_vec = model.encode([caption], normalize_embeddings=True)[0]
+            cap_vec = Config.model.encode([caption], normalize_embeddings=True)[0]
             # add or replace
             chunk_col.upsert(
                 ids=[f"{chunk_id}_cap"],
@@ -145,15 +135,11 @@ def index_5sec_chunk(video_name,video_path, chunk_idx, pil_frames):
     frame_inputs = [{"image":frm} for frm in pil_frames]
     print("START ENCODING....")
     t = time.perf_counter()
-    frame_embs = model.encode(frame_inputs, batch_size=5, normalize_embeddings=True)
+    frame_embs = Config.model.encode(frame_inputs, batch_size=5, normalize_embeddings=True)
     print("encode:", round(time.perf_counter() - t, 2))
     print("STOP ENCODING...")
 
-    # # summarize the frame into Captions For Summary Vector for Better Context Aware Findings..
-    # t = time.perf_counter()
-    # caption= summurize_frame([shrink(pil_frames[i]) for i in get_frame(len(pil_frames))])
-    # print("aiiii:", round(time.perf_counter() - t, 2))
-    # cap_embd = model.encode([caption],normalize_embeddings=True)[0]
+   
 
 
     base_meta = {
@@ -235,6 +221,7 @@ def process_video(video_path):
 
 
 if __name__ == '__main__':
+ 
     process_video(r"C:\Users\darsh\Downloads\Video\GitHub Logo Lottie Animations Pack _ LottieFiles.mp4")
     # print(get_frame(5))
     # print(torch.cuda.is_available())      

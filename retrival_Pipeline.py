@@ -1,15 +1,11 @@
-from PIL import Image
 import numpy as np
 from google import genai
-from google.genai import types
 from dotenv import load_dotenv
-from sentence_transformers import SentenceTransformer
 import chromadb
-import hashlib
-import torch
 import os
 from dotenv import load_dotenv
 from collections import defaultdict
+from config import Config
 
 load_dotenv()
 
@@ -21,15 +17,6 @@ frame_col = client.get_or_create_collection(
 )
 chunk_col = client.get_or_create_collection(
     name="video_chunks", metadata={"hnsw:space": "cosine"})
-
-# load initally For faster throughput
-model = SentenceTransformer(
-    "google/embeddinggemma-2",
-    device="cuda",
-    model_kwargs={"dtype": torch.bfloat16},
-)
-print(model.device)   # should print cuda:0
-
 
 
 def rrf(frames, caps, k=60):
@@ -171,7 +158,7 @@ def get_video_chunks(query_embd=None):
 def retrival_pipline(query:str):
     if not query.strip():
         return [None]
-    query_embd = model.encode(inputs=query,prompt_name="SearchQuery",normalize_embeddings=True)
+    query_embd = Config.model.encode(inputs=query,prompt_name="SearchQuery",normalize_embeddings=True)
     chunkcol=get_video_chunks(query_embd)
     res = get_video_frames(chunkcol,query_embd)
     return res
@@ -179,7 +166,7 @@ def retrival_pipline(query:str):
 
 
 if __name__ == "__main__":
-    embd = model.encode(inputs="greenscreen",prompt_name="SearchQuery",normalize_embeddings=True)
+    embd = Config.model.encode(inputs="greenscreen",prompt_name="SearchQuery",normalize_embeddings=True)
     chunkcol=get_video_chunks(embd)
     res = get_video_frames(chunkcol,embd)
     [print(s[0]) for s in res]
