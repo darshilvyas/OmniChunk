@@ -166,8 +166,16 @@ def get_video_chunks(query_embd=None):
     # print(type(filtered_results_cap[0]), filtered_results_cap[0])
     top = rrf(filtered_results_fchunk, filtered_results_cap)
     return top
-   
 
+# main pipeline Function
+def retrival_pipline(query:str):
+    if not query.strip():
+        return [None]
+    query_embd = model.encode(inputs=query,prompt_name="SearchQuery",normalize_embeddings=True)
+    chunkcol=get_video_chunks(query_embd)
+    res = get_video_frames(chunkcol,query_embd)
+    return res
+    
 
 
 if __name__ == "__main__":

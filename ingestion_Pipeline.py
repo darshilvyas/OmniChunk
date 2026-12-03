@@ -193,7 +193,9 @@ def index_5sec_chunk(video_name,video_path, chunk_idx, pil_frames):
 
 
 
-def process_video_frame(video_path=r"C:\Users\darsh\Downloads\03_Videos\Stock_Footage\Cinematic_Green_Screen_TV_Intro.mp4"):
+def process_video(video_path):
+    if not video_path:
+        return [404]
     # clear the old video data if user process same video again 
     vid_id = get_vid_id(video_path)
     clear_video(vid_id)
@@ -233,7 +235,7 @@ def process_video_frame(video_path=r"C:\Users\darsh\Downloads\03_Videos\Stock_Fo
 
 
 if __name__ == '__main__':
-    process_video_frame(r"C:\Users\darsh\Downloads\Video\GitHub Logo Lottie Animations Pack _ LottieFiles.mp4")
+    process_video(r"C:\Users\darsh\Downloads\Video\GitHub Logo Lottie Animations Pack _ LottieFiles.mp4")
     # print(get_frame(5))
     # print(torch.cuda.is_available())      
     # print(torch.__version__)              
