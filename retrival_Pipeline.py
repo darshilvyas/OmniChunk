@@ -5,13 +5,13 @@ import chromadb
 import os
 from dotenv import load_dotenv
 from collections import defaultdict
-from config import Config
+from config import Config ,VIDEO_DB
 
 load_dotenv()
 
 aiClient = genai.Client(api_key=os.environ['GOOGLE_API_KEY'])
 
-client = chromadb.PersistentClient(path="./Vision_RAG/video_db")
+client = chromadb.PersistentClient(path=VIDEO_DB)
 frame_col = client.get_or_create_collection(
     name="frames", metadata={"hnsw:space": "cosine"}
 )

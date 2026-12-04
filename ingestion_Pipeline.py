@@ -9,7 +9,7 @@ from google.genai import types
 from dotenv import load_dotenv
 import chromadb
 import hashlib
-from config import Config
+from config import Config,VIDEO_DB
 import math
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -21,7 +21,8 @@ load_dotenv()
 
 aiClient = genai.Client(api_key=os.environ['GOOGLE_API_KEY'])
 
-client = chromadb.PersistentClient(path="./Vision_RAG/video_db")
+client = chromadb.PersistentClient(path=VIDEO_DB)
+
 frame_col = client.get_or_create_collection(
     name="frames", metadata={"hnsw:space": "cosine"}
 )
@@ -29,11 +30,8 @@ chunk_col = client.get_or_create_collection(
     name="video_chunks", metadata={"hnsw:space": "cosine"})
 
 
-WORKSPACE_PATH = "./Vision_RAG/video"
 
-def is_workspace_ready():
-    if(not Path.exists(Path("./Vision_RAG/video"))):
-        Path("./Vision_RAG/video").mkdir(exist_ok=True,parents=True)
+
 
 # need to handel by flask
 # def get_video(video_path:str): 

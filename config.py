@@ -1,8 +1,17 @@
 from sentence_transformers import SentenceTransformer
 import torch
-
+from pathlib import Path
 
 # config.py
+
+BASE_DIR = Path(__file__).resolve().parent
+VIDEO_STORE_DIR = BASE_DIR / "video"
+VIDEO_DB = BASE_DIR / "video_db"
+
+# create Missing Dir's
+VIDEO_STORE_DIR.mkdir(parents=True,exist_ok=True)
+VIDEO_DB.mkdir(parents=True,exist_ok=True)
+
 
 class _MetaConfig(type):
     _model = None  # Private variable holding the model
@@ -33,4 +42,3 @@ class _MetaConfig(type):
 
 class Config(metaclass=_MetaConfig):
     pass
-
