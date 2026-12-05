@@ -1,2 +1,4 @@
 .env
 video_db
+video
+__pycache__

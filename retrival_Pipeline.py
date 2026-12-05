@@ -89,12 +89,20 @@ def get_video_frames(chunks,query_embd):
         },include=["embeddings", "documents", "metadatas"]
         )
         if vid_frm:
-            sort_frm = sorted(zip(vid_frm["metadatas"], vid_frm["embeddings"]) , key=lambda p: p[0]["sec"])
+            sort_frm = sorted(zip(vid_frm["metadatas"], vid_frm["embeddings"]), key=lambda p: p[0]["sec"])
             embd = np.array([e[1] for e in sort_frm])
             scores = embd @ query_embd.reshape(-1)
-            res_frm = list(sort_frm[int(np.argmax(scores))])
-            res_frm[0]['video_path']=res['metadata']['video_path']
-            final_res.append(res_frm)
+            best_idx = int(np.argmax(scores))
+            best_meta = dict(sort_frm[best_idx][0]) # extracting metedata only
+            final_res.append({
+                 "vid_id": best_meta["vid_id"],
+                 "sec": int(best_meta["sec"]),
+                 "video_path": res["metadata"]["video_path"],
+                 "chunk_start": int(res["metadata"]["start_sec"]),
+                "chunk_end": int(res["metadata"]["end_sec"]),
+                "rrf_score": float(res["score"]),
+                "frame_score": float(scores[best_idx]),
+                        })
     return final_res
 
 
@@ -169,7 +177,7 @@ if __name__ == "__main__":
     embd = Config.model.encode(inputs="greenscreen",prompt_name="SearchQuery",normalize_embeddings=True)
     chunkcol=get_video_chunks(embd)
     res = get_video_frames(chunkcol,embd)
-    [print(s[0]) for s in res]
+    [print(s) for s in res]
    
 # ## THE GOALS
 # 1 get the top 5 chunk from the video_chunks collection and by filtering the frames summary and then top 5 captions
