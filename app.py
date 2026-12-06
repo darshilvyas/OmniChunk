@@ -85,6 +85,42 @@ def upload_video():
     return jsonify({"uploaded": uploaded,"errors": errors})
 
 
+
+@app.route("/api/search", methods=["GET"])
+def api_search():
+    query = request.args.get("q", "").strip()
+    if not query:
+        return jsonify({"query": "", "results": []})
+
+    with pipeline_lock:
+        raw_results = retrival_pipline(query)
+
+    results = []
+    for item in raw_results:
+        if not item:
+            continue
+
+        video_path = Path(item["video_path"])
+        filename = video_path.name
+        stored_file = VIDEO_STORE_DIR / filename
+        available = stored_file.is_file()
+
+        results.append(
+            {
+                "vid_id": item["vid_id"],
+                "filename": filename,
+                "video_url": url_for("serve_video", filename=filename) if available else None,
+                "available": available,
+                "sec": int(item["sec"]),
+                "chunk_start": int(item["chunk_start"]),
+                "chunk_end": int(item["chunk_end"]),
+                "rrf_score": round(float(item["rrf_score"]), 4),
+                "frame_score": round(float(item["frame_score"]), 4),
+            }
+        )
+
+    return jsonify({"query": query, "results": results})
+
 @app.route("/videos/<path:filename>", methods=["GET"])
 def serve_video(filename: str):
     safe_name = Path(filename).name
