@@ -1,4 +1,4 @@
-from flask import Flask , render_template , request , jsonify,url_for
+from flask import Flask , render_template , request , jsonify,url_for,abort,send_from_directory
 from werkzeug.utils import  secure_filename
 from config import VIDEO_STORE_DIR
 from ingestion_Pipeline import process_video
@@ -19,10 +19,33 @@ def is_allowed_video(filename):
     return Path(filename).suffix.lower() in ALLOWED_EXTENSIONS
 
 
+def list_stored_videos():
+    if not VIDEO_STORE_DIR.exists():
+        return []
+
+    files = [p
+        for p in VIDEO_STORE_DIR.iterdir()
+        if p.is_file() and is_allowed_video(p.name)
+    ]
+    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+
+    return [
+        {
+            "filename": p.name,
+            "video_url": url_for("serve_video", filename=p.name),
+            "size_mb": round(p.stat().st_size / (1024 * 1024), 2),
+        }
+        for p in files
+    ]
+
+
 @app.route("/")
 def index():
     return render_template(r"index.html")
 
+app.route("/api/videos", methods=["GET"])
+def api_videos():
+    return jsonify({"videos": list_stored_videos()})
 
 
 
@@ -61,6 +84,14 @@ def upload_video():
 
     return jsonify({"uploaded": uploaded,"errors": errors})
 
+
+@app.route("/videos/<path:filename>", methods=["GET"])
+def serve_video(filename: str):
+    safe_name = Path(filename).name
+    target = VIDEO_STORE_DIR / safe_name
+    if not target.is_file() or not is_allowed_video(safe_name):
+        abort(404)
+    return send_from_directory(VIDEO_STORE_DIR, safe_name, conditional=True)
 
 if __name__ == "__main__":
     app.run(debug=True)
