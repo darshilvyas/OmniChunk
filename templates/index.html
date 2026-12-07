@@ -266,6 +266,53 @@
             text-transform: uppercase;
         }
 
+        .tag-sky {
+            background: var(--sky);
+        }
+
+        .status-bar {
+            display: none;
+            background: var(--yellow);
+            border: var(--border);
+            box-shadow: var(--shadow-sm);
+            padding: 10px 16px;
+            margin-bottom: 20px;
+            font-weight: 800;
+            font-size: 0.9rem;
+        }
+
+        .status-bar.visible {
+            display: block;
+        }
+
+        .status-bar.error {
+            background: var(--coral);
+        }
+
+        .status-bar.success {
+            background: var(--mint);
+        }
+
+        .btn-sm {
+            padding: 6px 12px;
+            font-size: 0.8rem;
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .missing-file {
+            padding: 16px;
+            text-align: center;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #ffd60a;
+        }
+
         .empty-state {
             grid-column: 1 / -1;
             background: var(--card);
@@ -312,11 +359,13 @@
             <div class="panel">
                 <div class="panel-title">Upload Video</div>
                 <form class="form-row" id="upload-form" enctype="multipart/form-data">
-                    <input type="file" id="video-file" name="video" accept="video/*">
-                    <button type="submit" class="btn btn-mint">Upload</button>
+                    <input type="file" id="video-file" name="video" accept="video/*" multiple>
+                    <button type="submit" class="btn btn-mint" id="upload-btn">Upload</button>
                 </form>
             </div>
         </section>
+
+        <div class="status-bar" id="status-bar"></div>
 
         <div class="section-bar">
             <h2 class="section-heading" id="grid-heading">Video Library</h2>
@@ -324,10 +373,273 @@
 
         <main class="video-grid" id="video-grid">
             <div class="empty-state">
-                <h3>No videos loaded yet</h3>
-                <p>Upload a video above or search indexed clips to jump straight to matching frames.</p>
+                <h3>Loading videos...</h3>
             </div>
         </main>
     </div>
+
+    <script>
+        const videoGrid = document.getElementById("video-grid");
+        const videoCount = document.getElementById("video-count");
+        const gridHeading = document.getElementById("grid-heading");
+        const statusBar = document.getElementById("status-bar");
+        const searchForm = document.getElementById("search-form");
+        const searchInput = document.getElementById("search-input");
+        const resetBtn = document.getElementById("reset-btn");
+        const uploadForm = document.getElementById("upload-form");
+        const videoFileInput = document.getElementById("video-file");
+        const uploadBtn = document.getElementById("upload-btn");
+
+        function setStatus(message, type = "info") {
+            if (!message) {
+                statusBar.textContent = "";
+                statusBar.className = "status-bar";
+                return;
+            }
+            statusBar.textContent = message;
+            statusBar.className = `status-bar visible ${type === "error" ? "error" : type === "success" ? "success" : ""}`.trim();
+        }
+
+        function formatTime(totalSeconds) {
+            const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+            const mins = Math.floor(sec / 60);
+            const rem = sec % 60;
+            return `${mins}:${String(rem).padStart(2, "0")}`;
+        }
+
+        function renderEmpty(title, subtitle) {
+            videoGrid.innerHTML = "";
+            const box = document.createElement("div");
+            box.className = "empty-state";
+            const h3 = document.createElement("h3");
+            h3.textContent = title;
+            const p = document.createElement("p");
+            p.textContent = subtitle;
+            box.append(h3, p);
+            videoGrid.appendChild(box);
+        }
+
+        function seekToExactSecond(videoEl, sec) {
+            const applySeek = () => {
+                const duration = Number.isFinite(videoEl.duration) ? videoEl.duration : sec;
+                const target = Math.min(Math.max(0, sec), Math.max(0, duration - 0.05));
+                videoEl.currentTime = target;
+            };
+            if (videoEl.readyState >= 1) {
+                applySeek();
+            } else {
+                videoEl.addEventListener("loadedmetadata", applySeek, { once: true });
+            }
+        }
+
+        function createLibraryCard(video) {
+            const card = document.createElement("article");
+            card.className = "video-card";
+
+            const thumb = document.createElement("div");
+            thumb.className = "thumb-wrap";
+
+            const videoEl = document.createElement("video");
+            videoEl.src = video.video_url;
+            videoEl.preload = "metadata";
+            videoEl.controls = true;
+            videoEl.playsInline = true;
+            thumb.appendChild(videoEl);
+
+            const body = document.createElement("div");
+            body.className = "card-body";
+
+            const title = document.createElement("div");
+            title.className = "video-title";
+            title.textContent = video.filename;
+
+            const meta = document.createElement("div");
+            meta.className = "card-meta";
+
+            const sizeTag = document.createElement("span");
+            sizeTag.className = "tag tag-sky";
+            sizeTag.textContent = `${video.size_mb} MB`;
+
+            const readyTag = document.createElement("span");
+            readyTag.className = "tag";
+            readyTag.textContent = "Stored";
+
+            meta.append(sizeTag, readyTag);
+            body.append(title, meta);
+            card.append(thumb, body);
+            return card;
+        }
+
+        function createSearchCard(item) {
+            const card = document.createElement("article");
+            card.className = "video-card";
+
+            const thumb = document.createElement("div");
+            thumb.className = "thumb-wrap";
+
+            let videoEl = null;
+            if (item.available && item.video_url) {
+                videoEl = document.createElement("video");
+                videoEl.src = item.video_url;
+                videoEl.preload = "metadata";
+                videoEl.controls = true;
+                videoEl.muted = true;
+                videoEl.playsInline = true;
+                seekToExactSecond(videoEl, item.sec);
+                thumb.appendChild(videoEl);
+            } else {
+                const missing = document.createElement("div");
+                missing.className = "missing-file";
+                missing.textContent = "File not in video/ folder";
+                thumb.appendChild(missing);
+            }
+
+            const badge = document.createElement("span");
+            badge.className = "time-badge";
+            badge.textContent = formatTime(item.sec);
+            thumb.appendChild(badge);
+
+            const body = document.createElement("div");
+            body.className = "card-body";
+
+            const title = document.createElement("div");
+            title.className = "video-title";
+            title.textContent = item.filename;
+
+            const meta = document.createElement("div");
+            meta.className = "card-meta";
+
+            const scoreTag = document.createElement("span");
+            scoreTag.className = "tag";
+            scoreTag.textContent = `Match ${item.frame_score.toFixed(2)}`;
+
+            const windowTag = document.createElement("span");
+            windowTag.className = "tag tag-sky";
+            windowTag.textContent = `${item.chunk_start}s-${item.chunk_end}s`;
+
+            meta.append(scoreTag, windowTag);
+            body.append(title, meta);
+
+            if (videoEl) {
+                const playBtn = document.createElement("button");
+                playBtn.type = "button";
+                playBtn.className = "btn btn-primary btn-sm";
+                playBtn.textContent = `Jump & Play @ ${formatTime(item.sec)}`;
+                playBtn.addEventListener("click", () => {
+                    videoEl.muted = false;
+                    seekToExactSecond(videoEl, item.sec);
+                    videoEl.play().catch(() => {});
+                });
+                body.appendChild(playBtn);
+            }
+
+            card.append(thumb, body);
+            return card;
+        }
+
+        async function loadVideos() {
+            gridHeading.textContent = "Video Library";
+            setStatus("");
+            try {
+                const res = await fetch("/api/videos");
+                const data = await res.json();
+                const videos = data.videos || [];
+                videoCount.textContent = `${videos.length} Video${videos.length === 1 ? "" : "s"}`;
+
+                if (!videos.length) {
+                    renderEmpty(
+                        "No videos loaded yet",
+                        "Upload a video above to save it to the video folder and index its frames."
+                    );
+                    return;
+                }
+
+                videoGrid.innerHTML = "";
+                videos.forEach((v) => videoGrid.appendChild(createLibraryCard(v)));
+            } catch (err) {
+                setStatus("Failed to load video library.", "error");
+            }
+        }
+
+        searchForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const query = searchInput.value.trim();
+            if (!query) {
+                loadVideos();
+                return;
+            }
+
+            setStatus(`Searching for "${query}"...`);
+            try {
+                const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+                const data = await res.json();
+                const results = data.results || [];
+
+                gridHeading.textContent = `Results for "${query}"`;
+                videoCount.textContent = `${results.length} Match${results.length === 1 ? "" : "es"}`;
+
+                if (!results.length) {
+                    setStatus(`No matching moments found for "${query}".`, "error");
+                    renderEmpty(
+                        "No matching frames found",
+                        "Try another search phrase or upload more videos."
+                    );
+                    return;
+                }
+
+                setStatus(`Found ${results.length} matching video${results.length === 1 ? "" : "s"}. Seeking to exact frames...`, "success");
+                videoGrid.innerHTML = "";
+                results.forEach((item) => videoGrid.appendChild(createSearchCard(item)));
+            } catch (err) {
+                setStatus("Search request failed.", "error");
+            }
+        });
+
+        resetBtn.addEventListener("click", () => {
+            searchInput.value = "";
+            loadVideos();
+        });
+
+        uploadForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const files = videoFileInput.files;
+            if (!files || !files.length) {
+                setStatus("Please choose at least one video file first.", "error");
+                return;
+            }
+
+            const formData = new FormData();
+            for (const file of files) {
+                formData.append("video", file);
+            }
+
+            uploadBtn.disabled = true;
+            uploadBtn.textContent = "Indexing...";
+            setStatus(`Uploading and indexing ${files.length} video${files.length === 1 ? "" : "s"}...`);
+
+            try {
+                const res = await fetch("/upload", {
+                    method: "POST",
+                    body: formData,
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    setStatus(data.error || "Upload failed.", "error");
+                } else {
+                    const count = (data.uploaded || []).length;
+                    videoFileInput.value = "";
+                    await loadVideos();
+                    setStatus(`Uploaded & indexed ${count} video${count === 1 ? "" : "s"}!`, "success");
+                }
+            } catch (err) {
+                setStatus("Upload or indexing failed. Check server logs.", "error");
+            } finally {
+                uploadBtn.disabled = false;
+                uploadBtn.textContent = "Upload";
+            }
+        });
+
+        loadVideos();
+    </script>
 </body>
 </html>

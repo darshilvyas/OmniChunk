@@ -43,7 +43,7 @@ def list_stored_videos():
 def index():
     return render_template(r"index.html")
 
-app.route("/api/videos", methods=["GET"])
+@app.route("/api/videos", methods=["GET"])
 def api_videos():
     return jsonify({"videos": list_stored_videos()})
 
@@ -130,4 +130,5 @@ def serve_video(filename: str):
     return send_from_directory(VIDEO_STORE_DIR, safe_name, conditional=True)
 
 if __name__ == "__main__":
-    app.run(debug=True)
+   app.run(host="127.0.0.1", port=5000, debug=True, use_reloader=False, threaded=True)
+  
