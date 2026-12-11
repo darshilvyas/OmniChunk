@@ -171,6 +171,21 @@
             color: var(--ink);
         }
 
+        .btn-danger {
+            background: #ff5c5c;
+            color: var(--ink);
+        }
+
+        .card-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .card-actions .btn-grow {
+            flex: 1;
+        }
+
         /* Section Bar */
         .section-bar {
             display: flex;
@@ -434,6 +449,60 @@
             }
         }
 
+        async function deleteVideo(filename, buttonEl, videoEl, cardEl, vidId = null) {
+            if (!window.confirm(`Delete "${filename}" from disk and the search index?`)) {
+                return;
+            }
+
+            buttonEl.disabled = true;
+            buttonEl.textContent = "Deleting...";
+            setStatus(`Deleting "${filename}"...`);
+
+            const prevSrc = videoEl ? videoEl.getAttribute("src") : null;
+            if (videoEl) {
+                videoEl.pause();
+                videoEl.removeAttribute("src");
+                videoEl.load();
+            }
+
+            const queryParam = vidId ? `?vid_id=${encodeURIComponent(vidId)}` : "";
+            try {
+                const res = await fetch(`/api/videos/${encodeURIComponent(filename)}${queryParam}`, {
+                    method: "DELETE",
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    if (videoEl && prevSrc) {
+                        videoEl.src = prevSrc;
+                    }
+                    setStatus(data.error || "Failed to delete video.", "error");
+                    buttonEl.disabled = false;
+                    buttonEl.textContent = "Delete";
+                    return;
+                }
+
+                if (gridHeading.textContent.startsWith("Results for ")) {
+                    cardEl.remove();
+                    const remaining = videoGrid.querySelectorAll(".video-card").length;
+                    videoCount.textContent = `${remaining} Match${remaining === 1 ? "" : "es"}`;
+                    if (!remaining) {
+                        renderEmpty(
+                            "No matching frames found",
+                            "Try another search phrase or upload more videos."
+                        );
+                    }
+                } else {
+                    await loadVideos();
+                }
+
+                setStatus(`Deleted "${filename}" from disk and search index.`, "success");
+            } catch (err) {
+                setStatus("Failed to delete video.", "error");
+                buttonEl.disabled = false;
+                buttonEl.textContent = "Delete";
+            }
+        }
+
         function createLibraryCard(video) {
             const card = document.createElement("article");
             card.className = "video-card";
@@ -467,7 +536,20 @@
             readyTag.textContent = "Stored";
 
             meta.append(sizeTag, readyTag);
-            body.append(title, meta);
+
+            const actions = document.createElement("div");
+            actions.className = "card-actions";
+
+            const deleteBtn = document.createElement("button");
+            deleteBtn.type = "button";
+            deleteBtn.className = "btn btn-danger btn-sm btn-grow";
+            deleteBtn.textContent = "Delete";
+            deleteBtn.addEventListener("click", () => {
+                deleteVideo(video.filename, deleteBtn, videoEl, card);
+            });
+
+            actions.appendChild(deleteBtn);
+            body.append(title, meta, actions);
             card.append(thumb, body);
             return card;
         }
@@ -520,20 +602,36 @@
             windowTag.textContent = `${item.chunk_start}s-${item.chunk_end}s`;
 
             meta.append(scoreTag, windowTag);
-            body.append(title, meta);
+
+            const actions = document.createElement("div");
+            actions.className = "card-actions";
 
             if (videoEl) {
                 const playBtn = document.createElement("button");
                 playBtn.type = "button";
-                playBtn.className = "btn btn-primary btn-sm";
+                playBtn.className = "btn btn-primary btn-sm btn-grow";
                 playBtn.textContent = `Jump & Play @ ${formatTime(item.sec)}`;
                 playBtn.addEventListener("click", () => {
                     videoEl.muted = false;
                     seekToExactSecond(videoEl, item.sec);
                     videoEl.play().catch(() => {});
                 });
-                body.appendChild(playBtn);
+                actions.appendChild(playBtn);
             }
+
+            const deleteBtn = document.createElement("button");
+            deleteBtn.type = "button";
+            deleteBtn.className = "btn btn-danger btn-sm";
+            if (!videoEl) {
+                deleteBtn.classList.add("btn-grow");
+            }
+            deleteBtn.textContent = "Delete";
+            deleteBtn.addEventListener("click", () => {
+                deleteVideo(item.filename, deleteBtn, videoEl, card, item.vid_id);
+            });
+
+            actions.appendChild(deleteBtn);
+            body.append(title, meta, actions);
 
             card.append(thumb, body);
             return card;

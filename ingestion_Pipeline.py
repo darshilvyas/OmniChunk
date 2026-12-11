@@ -45,6 +45,22 @@ def clear_video(vid_id):
     frame_col.delete(where={"vid_id": vid_id})
 
 
+def remove_video(video_path, vid_id=None):
+   
+    target = Path(video_path)
+    vid_ids = {get_vid_id(str(target))}
+    if vid_id:
+        vid_ids.add(vid_id)
+
+    for current_vid_id in vid_ids:
+        clear_video(current_vid_id)
+
+    if target.is_file():
+        target.unlink()
+        return True
+    return False
+
+
 def flush_captions(wait_all=False):
     # save captions that are ready & wait_all=True waits for the rest
     for fut in list(pending):
@@ -59,7 +75,7 @@ def flush_captions(wait_all=False):
             if not caption:
                 continue
             meta['caption'] = caption
-            cap_vec = Config.model.encode([caption], normalize_embeddings=True)[0]
+            cap_vec = Config.model.encode([caption],prompt_name="Document", normalize_embeddings=True)[0]
             # add or replace
             chunk_col.upsert(
                 ids=[f"{chunk_id}_cap"],

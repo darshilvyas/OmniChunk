@@ -1,7 +1,7 @@
 from flask import Flask , render_template , request , jsonify,url_for,abort,send_from_directory
 from werkzeug.utils import  secure_filename
 from config import VIDEO_STORE_DIR
-from ingestion_Pipeline import process_video
+from ingestion_Pipeline import process_video, remove_video
 from retrival_Pipeline import retrival_pipline
 import threading
 from pathlib import Path
@@ -46,6 +46,28 @@ def index():
 @app.route("/api/videos", methods=["GET"])
 def api_videos():
     return jsonify({"videos": list_stored_videos()})
+
+
+@app.route("/api/videos/<path:filename>", methods=["DELETE"])
+def delete_video(filename: str):
+    safe_name = Path(filename).name
+    if not safe_name or not is_allowed_video(safe_name):
+        return jsonify({"error": "Invalid video filename."}), 400
+
+    target = VIDEO_STORE_DIR / safe_name
+    vid_id = request.args.get("vid_id") or None
+    if not target.is_file() and not vid_id:
+        return jsonify({"error": "Video not found."}), 404
+
+    try:
+        with pipeline_lock:
+            removed_file = remove_video(str(target), vid_id=vid_id)
+    except PermissionError:
+        return jsonify({"error": "Video file is currently in use. Pause playback and try again."}), 409
+    except OSError as exc:
+        return jsonify({"error": f"Failed to delete video: {exc}"}), 500
+
+    return jsonify({"deleted": safe_name, "removed_file": removed_file})
 
 
 

@@ -20,7 +20,7 @@ chunk_col = client.get_or_create_collection(
 
 
 def rrf(frames, caps, k=60):
-    # frames, caps = lists of {"document", "metadata", "distance"}, in rank order
+    # frames, caps = lists of {"metadata", "distance"} (optional "document"), in rank order
     scores = defaultdict(float)
     frame_items = {}
     caption_docs = defaultdict(list)
@@ -40,7 +40,9 @@ def rrf(frames, caps, k=60):
         for (vid, s, e) in frame_items:
             if vid == m["video"] and s <= m["start_sec"] < e:
                 key = (vid, s, e)
-                caption_docs[key].append(item["document"])
+                caption_text = item.get("document") or m.get("caption")
+                if caption_text:
+                    caption_docs[key].append(caption_text)
                 if key not in used:          # count each window once per list
                     scores[key] += 1 / (k + rank)
                     used.add(key)
@@ -52,7 +54,7 @@ def rrf(frames, caps, k=60):
     return [
         {
             "metadata": frame_items[key]["metadata"],
-            "frames_doc": frame_items[key]["document"],
+            "frames_doc": frame_items[key].get("document"),
             "captions": caption_docs[key],
             "score": s,
         }
@@ -84,11 +86,11 @@ def get_video_frames(chunks,query_embd):
             '$and':[
                 {'vid_id':res['metadata']['video']},
                 {'sec':{'$gte':res['metadata']['start_sec']}},
-                {'sec':{'$lte':res['metadata']['end_sec']}}
+                {'sec':{'$lt':res['metadata']['end_sec']}} #frame index start from 0-4... so used < not (<=) 
             ]
         },include=["embeddings", "documents", "metadatas"]
         )
-        if vid_frm:
+        if vid_frm['ids']:
             sort_frm = sorted(zip(vid_frm["metadatas"], vid_frm["embeddings"]), key=lambda p: p[0]["sec"])
             embd = np.array([e[1] for e in sort_frm])
             scores = embd @ query_embd.reshape(-1)
@@ -114,12 +116,12 @@ def get_video_chunks(query_embd=None):
     chunk_col_result = chunk_col.query(
         query_embeddings=[query_embd],
         where={"type": "frames"},
-        include=["embeddings", "documents", "metadatas", "distances"]
+        include=[ "metadatas", "distances"]
         )
     cap_col_result = chunk_col.query(
             query_embeddings=[query_embd],
             where={"type": "caption"},
-            include=["embeddings", "documents", "metadatas", "distances"]
+            include=["metadatas", "distances"]
             )
 
 
@@ -129,14 +131,12 @@ def get_video_chunks(query_embd=None):
     print(cap_col_result["distances"])
     filtered_results_fchunk = []
     filtered_results_cap = []
-    for doc, meta, dist in zip(
-        chunk_col_result["embeddings"][0], 
+    for  meta, dist in zip(
         chunk_col_result["metadatas"][0], 
         chunk_col_result["distances"][0]
     ):
         if dist <= CHUNK_THRESHOLD:
             filtered_results_fchunk.append({
-                "document": doc,
                 "metadata": meta,
                 "distance": dist
             })
@@ -144,14 +144,12 @@ def get_video_chunks(query_embd=None):
             
             print("METADATA-->",meta)
 
-    for doc, meta, dist in zip(
-            cap_col_result["embeddings"][0], 
+    for  meta, dist in zip(
             cap_col_result["metadatas"][0], 
             cap_col_result["distances"][0]
         ):
             if dist <= CAP_THRESHOLD:
                 filtered_results_cap.append({
-                    "document": doc,
                     "metadata": meta,
                     "distance": dist
                 })
