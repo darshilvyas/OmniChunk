@@ -20,41 +20,32 @@ chunk_col = client.get_or_create_collection(
 
 
 def rrf(frames, caps, k=60):
-    # frames, caps = lists of {"metadata", "distance"} (optional "document"), in rank order
     scores = defaultdict(float)
-    frame_items = {}
+    windows = {}
     caption_docs = defaultdict(list)
 
     for rank, item in enumerate(frames, start=1):
         m = item["metadata"]
-        #Creating a unique window key
         key = (m["video"], m["start_sec"], m["end_sec"])
-        frame_items[key] = item 
+        windows[key] = m
         scores[key] += 1 / (k + rank)
-    print("\n\nSCOREEE-->",scores,"\n\n\n\n")
-    print("\n\nFRAME-->",frame_items,"\n\n\n\n")
 
     used = set()
     for rank, item in enumerate(caps, start=1):
         m = item["metadata"]
-        for (vid, s, e) in frame_items:
-            if vid == m["video"] and s <= m["start_sec"] < e:
-                key = (vid, s, e)
-                caption_text = item.get("document") or m.get("caption")
-                if caption_text:
-                    caption_docs[key].append(caption_text)
-                if key not in used:          # count each window once per list
-                    scores[key] += 1 / (k + rank)
-                    used.add(key)
-                break
-    
-    print("\n\nSCOREEE-->",scores,"\n\n\n\n")
-    print("\n\nCAPPP-->",caption_docs,"\n\n\n\n")
+        key = (m["video"], m["start_sec"], m["end_sec"])
+        windows.setdefault(key, m)  # keeps window even if frames missed it
+        caption_text = item.get("document") or m.get("caption")
+        if caption_text:
+            caption_docs[key].append(caption_text)
+        if key not in used:
+            scores[key] += 1 / (k + rank)
+            used.add(key)
+
     ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
     return [
         {
-            "metadata": frame_items[key]["metadata"],
-            "frames_doc": frame_items[key].get("document"),
+            "metadata": windows[key],
             "captions": caption_docs[key],
             "score": s,
         }
@@ -128,12 +119,12 @@ def get_video_chunks(query_embd=None):
     FRAME_MAX_DIST = 0.60
 
     CAP_MARGIN = 0.10  
-    CHUNK_MAX_DIST=0.50
+    CAP_MAX_DIST=0.50
     frame_dist=chunk_col_result["distances"][0]
     cap_dist=cap_col_result["distances"][0]
 
     CHUNK_THRESHOLD = min(frame_dist[0] +FRAME_MARGIN,FRAME_MAX_DIST) if frame_dist else 0.0
-    CAP_THRESHOLD = min(cap_dist[0] +CAP_MARGIN,CHUNK_MAX_DIST) if cap_dist else 0.0
+    CAP_THRESHOLD = min(cap_dist[0] +CAP_MARGIN,CAP_MAX_DIST) if cap_dist else 0.0
 
     filtered_results_fchunk = []
     filtered_results_cap = []
