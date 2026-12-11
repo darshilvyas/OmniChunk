@@ -19,7 +19,19 @@ pending = {}                               #have (chunk_id, base_meta)
 
 load_dotenv()
 
-aiClient = genai.Client(api_key=os.environ['GOOGLE_API_KEY'])
+aiClient = genai.Client(
+    api_key=os.environ['GOOGLE_API_KEY'],
+    http_options=types.HttpOptions(
+        retry_options=types.HttpRetryOptions(
+            attempts=5,
+            initial_delay=1.0,
+            max_delay=1.0,
+            exp_base=1.0,
+            jitter=0.0,
+            http_status_codes=[408, 429, 500, 502, 503, 504],
+        )
+    ),
+)
 
 client = chromadb.PersistentClient(path=VIDEO_DB)
 
