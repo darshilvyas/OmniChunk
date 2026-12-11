@@ -124,11 +124,17 @@ def get_video_chunks(query_embd=None):
             include=["metadatas", "distances"]
             )
 
+    FRAME_MARGIN = 0.08
+    FRAME_MAX_DIST = 0.60
 
-    CAP_THRESHOLD = 0.45  # Keep results with cosine distance <= 0.3
-    CHUNK_THRESHOLD=0.38 
-    print(chunk_col_result["distances"])
-    print(cap_col_result["distances"])
+    CAP_MARGIN = 0.10  
+    CHUNK_MAX_DIST=0.50
+    frame_dist=chunk_col_result["distances"][0]
+    cap_dist=cap_col_result["distances"][0]
+
+    CHUNK_THRESHOLD = min(frame_dist[0] +FRAME_MARGIN,FRAME_MAX_DIST) if frame_dist else 0.0
+    CAP_THRESHOLD = min(cap_dist[0] +CAP_MARGIN,CHUNK_MAX_DIST) if cap_dist else 0.0
+
     filtered_results_fchunk = []
     filtered_results_cap = []
     for  meta, dist in zip(
