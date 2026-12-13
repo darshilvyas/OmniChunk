@@ -9,7 +9,7 @@ from google.genai import types
 from dotenv import load_dotenv
 import chromadb
 import hashlib
-from config import Config,VIDEO_DB
+from config import Config,VIDEO_DB,SYSTEM_PROMPT
 import math
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -106,34 +106,23 @@ def to_part(img, max_w=640, quality=80):
 
 
 
-def summurize_frame(images,context=""):
-    context_line = f"Known context about this video: {context}" if context else ""
+def summurize_frame(images, context=""):
+    context_line = f"Known context: {context}\n" if context else ""
+    user_prompt = (
+        f"{context_line}"
+        f"Describe these {len(images)} sequential frames from a 5-second video clip."
+    )
 
-    PROMPT = """These are {n} frames from a short video clip, in time order.
-    {context_line}
-
-    Write ONE plain-text description for a search index. No headings, no bullets, no frame numbers.
-
-    Cover, when visible:
-    - Each person: apparent gender and age range, hair, clothing, expression, what they are doing, who they are looking at or talking to. If people look alike, tell them apart by position or action.
-    - How many people (exact if clear, "about 10" for a crowd).
-    - Key objects and any readable text (signs, subtitles, labels).
-    - Setting, lighting, color style (black and white or color), camera shot (close-up, wide, over-the-shoulder).
-    - What happens and what changes between frames.
-
-    Rules:
-    - Use short, concrete words a person would type when searching.
-    - Never name anyone from their face. Use names only if they come from the known context or from text visible on screen.
-    - Describe only what is visible. Never write "no", "none", or "not visible".
-    - Keep it between 60 and 100 words.
-    - After the description, add one line: Keywords: 8 to 12 comma-separated search terms."""
-    
-    print("Start AI SUMMARY...")
     response = aiClient.models.generate_content(
         model="gemini-3.5-flash-lite",
-        contents=[*images, PROMPT.format(n=len(images), context_line=context_line)],
+        contents=[*images, user_prompt],
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            temperature=0.1,
+            max_output_tokens=360,
+        ),
     )
-    print("STOP ai summary ->",response.text)
+    print(response.text,"\n\n")
     return response.text
 
 
@@ -181,7 +170,7 @@ def index_5sec_chunk(video_name,video_path, chunk_idx, pil_frames):
     chunk_vec = frame_embs.mean(axis=0)
     chunk_vec = chunk_vec / np.linalg.norm(chunk_vec)
 
-    print("CHUNK COLUMNS---->",chunk_vec)
+
     chunk_col.upsert(
         ids=[f"{chunk_id}_frames"],
         embeddings=chunk_vec.tolist(),
