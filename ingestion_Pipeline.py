@@ -12,6 +12,7 @@ import hashlib
 from config import Config,VIDEO_DB,SYSTEM_PROMPT
 import math
 import time
+from itertools import combinations
 from concurrent.futures import ThreadPoolExecutor
 
 pool = ThreadPoolExecutor(max_workers=5)   # 5 gemini calls at once
@@ -127,11 +128,22 @@ def summurize_frame(images, context=""):
 
 
 
-def get_frame(n,k=2):
-    if n<=k:
+def pick_key_frames(frame_embs,k=3):
+    #frame_embs = np.array(frame_embs)
+    n = len(frame_embs)
+    if n <= k:
         return list(range(n))
 
-    return [round((i+0.5)*(n/k)-0.5) for i in range(k)]
+    sim = frame_embs @ frame_embs.T
+
+    def score(idxs):
+        pair_sim = sum(float(sim[a, b]) for a, b in combinations(idxs, 2)) # less is better 
+        min_gap = min(b - a for a, b in zip(idxs, idxs[1:])) # minimum distance between consecutive selected frame indices
+        span = idxs[-1] - idxs[0] # distance between the first and last selected frame,, more distance == good coverage
+        return (round(pair_sim, 2), -min_gap, -span) # (-) make positive max value to most minimum value 
+    x = list(min(combinations(range(n), k), key=score))
+    print(x)
+    return x
 
 def shrink(img, max_w=1024):
     if img.width <= max_w:
@@ -187,7 +199,7 @@ def index_5sec_chunk(video_name,video_path, chunk_idx, pil_frames):
     )
 
     # process captions in threadpool
-    picks = [to_part(pil_frames[i]) for i in get_frame(len(pil_frames))]
+    picks = [to_part(pil_frames[i]) for i in pick_key_frames(frame_embs)]
     fut = pool.submit(summurize_frame, picks)
     pending[fut] = (chunk_id, base_meta)
     return
@@ -238,7 +250,7 @@ def process_video(video_path):
 if __name__ == '__main__':
  
     process_video(r"C:\Users\darsh\Downloads\Video\GitHub Logo Lottie Animations Pack _ LottieFiles.mp4")
-    # print(get_frame(5))
+    # print(pick_key_frames(5))
     # print(torch.cuda.is_available())      
     # print(torch.__version__)              
     # print(torch.cuda.get_device_name(0))  
