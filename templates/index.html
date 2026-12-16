@@ -417,6 +417,19 @@
             statusBar.className = `status-bar visible ${type === "error" ? "error" : type === "success" ? "success" : ""}`.trim();
         }
 
+        function startElapsedTimer(onTick) {
+            const startMs = performance.now();
+            const getElapsed = () => ((performance.now() - startMs) / 1000).toFixed(1);
+            onTick(getElapsed());
+            const timerId = setInterval(() => onTick(getElapsed()), 100);
+            return {
+                stop() {
+                    clearInterval(timerId);
+                    return getElapsed();
+                },
+            };
+        }
+
         function formatTime(totalSeconds) {
             const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
             const mins = Math.floor(sec / 60);
@@ -669,17 +682,20 @@
                 return;
             }
 
-            setStatus(`Searching for "${query}"...`);
+            const timer = startElapsedTimer((sec) => {
+                setStatus(`Searching for "${query}"... (${sec}s)`);
+            });
             try {
                 const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
                 const data = await res.json();
-                const results = data.results || [];
+                const totalSec = timer.stop();
+                const results = (data.results || []).sort((a, b) => b.frame_score - a.frame_score);
 
                 gridHeading.textContent = `Results for "${query}"`;
                 videoCount.textContent = `${results.length} Match${results.length === 1 ? "" : "es"}`;
 
                 if (!results.length) {
-                    setStatus(`No matching moments found for "${query}".`, "error");
+                    setStatus(`No matching moments found for "${query}" (${totalSec}s).`, "error");
                     renderEmpty(
                         "No matching frames found",
                         "Try another search phrase or upload more videos."
@@ -687,11 +703,14 @@
                     return;
                 }
 
-                setStatus(`Found ${results.length} matching video${results.length === 1 ? "" : "s"}. Seeking to exact frames...`, "success");
+                setStatus(`Found ${results.length} matching video${results.length === 1 ? "" : "s"} in ${totalSec}s. `, "success");
                 videoGrid.innerHTML = "";
                 results.forEach((item) => videoGrid.appendChild(createSearchCard(item)));
             } catch (err) {
-                setStatus("Search request failed.", "error");
+                const totalSec = timer.stop();
+                setStatus(`Search request failed after ${totalSec}s.`, "error");
+            } finally {
+                timer.stop();
             }
         });
 
@@ -714,8 +733,10 @@
             }
 
             uploadBtn.disabled = true;
-            uploadBtn.textContent = "Indexing...";
-            setStatus(`Uploading and indexing ${files.length} video${files.length === 1 ? "" : "s"}...`);
+            const timer = startElapsedTimer((sec) => {
+                uploadBtn.textContent = `Indexing ${sec}s`;
+                setStatus(`Uploading and indexing ${files.length} video${files.length === 1 ? "" : "s"}... (${sec}s)`);
+            });
 
             try {
                 const res = await fetch("/upload", {
@@ -723,17 +744,20 @@
                     body: formData,
                 });
                 const data = await res.json();
+                const totalSec = timer.stop();
                 if (!res.ok) {
-                    setStatus(data.error || "Upload failed.", "error");
+                    setStatus(`${data.error || "Upload failed."} (${totalSec}s)`, "error");
                 } else {
                     const count = (data.uploaded || []).length;
                     videoFileInput.value = "";
                     await loadVideos();
-                    setStatus(`Uploaded & indexed ${count} video${count === 1 ? "" : "s"}!`, "success");
+                    setStatus(`Uploaded & indexed ${count} video${count === 1 ? "" : "s"} in ${totalSec}s!`, "success");
                 }
             } catch (err) {
-                setStatus("Upload or indexing failed. Check server logs.", "error");
+                const totalSec = timer.stop();
+                setStatus(`Upload or indexing failed after ${totalSec}s. Check server logs.`, "error");
             } finally {
+                timer.stop();
                 uploadBtn.disabled = false;
                 uploadBtn.textContent = "Upload";
             }

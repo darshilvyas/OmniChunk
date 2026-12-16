@@ -1,15 +1,22 @@
-import numpy as np
-from google import genai
-from dotenv import load_dotenv
-import chromadb
 import os
-from dotenv import load_dotenv
 from collections import defaultdict
-from config import Config ,VIDEO_DB
+
+import chromadb
+import numpy as np
+from dotenv import load_dotenv
+from google import genai
+
+from config import Config, VIDEO_DB
 
 load_dotenv()
 
-aiClient = genai.Client(api_key=os.environ['GOOGLE_API_KEY'])
+aiClient = genai.Client(
+    api_key=os.environ["GOOGLE_API_KEY"],
+    http_options={"api_version": "v1beta"},
+)
+DECISION_MODEL = "gemini-decision-1"
+DECISION_MIN_PROB = 0.50
+DECISION_MARGIN = 0.25
 
 client = chromadb.PersistentClient(path=VIDEO_DB)
 frame_col = client.get_or_create_collection(
@@ -102,17 +109,90 @@ def get_video_frames(chunks,query_embd):
 
 
         
-def get_video_chunks(query_embd=None):
+def rerank_and_filter_chunks(query: str, fused_chunks: list) -> list:
+    if not fused_chunks:
+        return []
+
+    # Batch-fetch target, previous, and next captions (needed for frames-only hits and before/after queries)
+    needed_ids = set()
+    chunk_keys = []
+    for item in fused_chunks:
+        m = item["metadata"]
+        vid_id = m["video"]
+        c_idx = int(m["chunk_id"].rsplit("_chunk_", 1)[1]) #a201a10251b50b2f_chunk_2  so we got 2
+        prev_id = f"{vid_id}_chunk_{c_idx - 1}_cap" if c_idx > 0 else None
+        curr_id = f"{vid_id}_chunk_{c_idx}_cap"
+        next_id = f"{vid_id}_chunk_{c_idx + 1}_cap"
+        needed_ids.update(k for k in (prev_id, curr_id, next_id) if k)
+        chunk_keys.append((prev_id, curr_id, next_id))
+
+    fetched = chunk_col.get(ids=list(needed_ids), include=["documents"])
+    doc_map = dict(zip(fetched["ids"], fetched["documents"]))
+
+    candidate_blocks = []
+    questions = {}
+    for idx, (item, (prev_id, curr_id, next_id)) in enumerate(zip(fused_chunks, chunk_keys)):
+        m = item["metadata"]
+        start_sec, end_sec = int(m["start_sec"]), int(m["end_sec"])
+        target_cap = doc_map.get(curr_id) or (item.get("captions") or [""])[0]
+        prev_cap = doc_map.get(prev_id, "") if prev_id else ""
+        next_cap = doc_map.get(next_id, "")
+
+        lines = [f"Candidate [{idx}] (video={m['video']}, t={start_sec}s-{end_sec}s):"]
+        if prev_cap:
+            lines.append(f"  Previous chunk (read-only context): {prev_cap}")
+        lines.append(f"  TARGET CHUNK [{idx}] (evaluate THIS chunk): {target_cap}")
+        if next_cap:
+            lines.append(f"  Next chunk (read-only context): {next_cap}")
+        candidate_blocks.append("\n".join(lines))
+
+        questions[f"cand_{idx}"] = {
+            "type": "noul",
+            "instructions": (
+                f"Does TARGET CHUNK [{idx}] satisfy ALL entities, actions, and temporal constraints "
+                f"(such as 'after', 'before', 'during') in: '{query}'? "
+                f"Use Previous/Next chunks ONLY as read-only temporal context; answer YES only if TARGET CHUNK [{idx}] matches."
+            ),
+            "criteria": {
+                "true_description": f"All conditions and temporal order in '{query}' hold for TARGET CHUNK [{idx}].",
+                "false_description": "Partial match, wrong timing/order, only in neighbor context, or unrelated.",
+            },
+        }
+    print("\n\n\nQUERYYYYYY---->>>>>\n",query,"\n\n\n",doc_map)
+    resp = aiClient.decisions.create(
+        model=DECISION_MODEL,
+        input=f"User Search Query: {query}\n\n" + "\n\n".join(candidate_blocks),
+        questions=questions,
+    )
+    print("\n\n\nAnswersss",resp.answers)
+    for idx, item in enumerate(fused_chunks):
+        item["decision_score"] = float(resp.answers[f"cand_{idx}"].noul)
+
+    reranked = sorted(
+        fused_chunks,
+        key=lambda item: (item["decision_score"], float(item["score"])),
+        reverse=True,
+    )
+
+    top_prob = reranked[0]["decision_score"]
+    if top_prob < DECISION_MIN_PROB:
+        return []
+
+    keep_threshold = max(top_prob - DECISION_MARGIN, DECISION_MIN_PROB)
+    return [item for item in reranked if item["decision_score"] >= keep_threshold]
+
+
+def get_video_chunks(query_embd=None, query: str = ""):
   
     chunk_col_result = chunk_col.query(
         query_embeddings=[query_embd],
         where={"type": "frames"},
-        include=[ "metadatas", "distances"]
+        include=[ "metadatas", "distances"],n_results=20
         )
     cap_col_result = chunk_col.query(
             query_embeddings=[query_embd],
             where={"type": "caption"},
-            include=["metadatas", "distances"]
+            include=["metadatas", "distances", "documents"],n_results=20
             )
 
     FRAME_MARGIN = 0.08
@@ -141,36 +221,36 @@ def get_video_chunks(query_embd=None):
             
             print("METADATA-->",meta)
 
-    for  meta, dist in zip(
+    for meta, dist, doc in zip(
             cap_col_result["metadatas"][0], 
-            cap_col_result["distances"][0]
+            cap_col_result["distances"][0],
+            cap_col_result["documents"][0]
         ):
             if dist <= CAP_THRESHOLD:
                 filtered_results_cap.append({
                     "metadata": meta,
-                    "distance": dist
+                    "distance": dist,
+                    "document": doc,
                 })
                 print("METADATA-->",meta)
 
-    # print(type(filtered_results_fchunk[0]), filtered_results_fchunk[0])
-    # print(type(filtered_results_cap[0]), filtered_results_cap[0])
     top = rrf(filtered_results_fchunk, filtered_results_cap)
-    return top
+    return rerank_and_filter_chunks(query, top)
 
 # main pipeline Function
 def retrival_pipline(query:str):
     if not query.strip():
         return [None]
     query_embd = Config.model.encode(inputs=query,prompt_name="SearchQuery",normalize_embeddings=True)
-    chunkcol=get_video_chunks(query_embd)
-    res = get_video_frames(chunkcol,query_embd)
+    chunkcol=get_video_chunks(query_embd,query)
+    res = get_video_frames(chunkcol,query_embd=query_embd)
     return res
     
 
 
 if __name__ == "__main__":
     embd = Config.model.encode(inputs="greenscreen",prompt_name="SearchQuery",normalize_embeddings=True)
-    chunkcol=get_video_chunks(embd)
+    chunkcol=get_video_chunks(embd,"greenscreen")
     res = get_video_frames(chunkcol,embd)
     [print(s) for s in res]
    
