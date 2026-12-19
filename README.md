@@ -91,11 +91,18 @@ flowchart LR
 ### 3. Hybrid Filtering & Reciprocal Rank Fusion (`get_video_chunks`, `rrf`)
 Both `frames` and `caption` channels fetch `n_results=20`, then drop noise with dynamic margin-based cosine distance cutoffs:
 
-$$\text{CHUNK\_THRESHOLD} = \min(d_{\text{frames}}[0] + 0.08,\; 0.60) \qquad \text{CAP\_THRESHOLD} = \min(d_{\text{caption}}[0] + 0.10,\; 0.50)$$
+```math
+\begin{aligned}
+\text{CHUNK\_THRESHOLD} &= \min(d_{\text{frames}}[0] + 0.08,\; 0.60) \\
+\text{CAP\_THRESHOLD} &= \min(d_{\text{caption}}[0] + 0.10,\; 0.50)
+\end{aligned}
+```
 
 Surviving windows are fused with **RRF** ($k = 60$):
 
-$$\text{RRF}(w) = \sum_{s \in \{\text{frames},\,\text{caption}\}} \frac{1}{60 + \text{rank}_s(w)}$$
+```math
+\text{RRF}(w) = \sum_{s \in \{\text{frames},\, \text{caption}\}} \frac{1}{60 + \text{rank}_s(w)}
+```
 
 Caption-only windows are kept (`windows.setdefault`) so text, OCR, and entity hits survive even if mean-pooled frames miss them.
 
