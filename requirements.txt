@@ -1,0 +1,27 @@
+
+# Requires CUDA-enabled PyTorch for device="cuda" in config.py
+--extra-index-url https://download.pytorch.org/whl/cu128
+
+# Web server
+Flask==3.1.3
+Werkzeug==3.1.9
+
+# Environment config
+python-dotenv==1.2.4
+
+# Gemini API (captioning + Decisions API; requires >=3.2.0 for client.decisions.create)
+google-genai==3.10.0
+
+# Vector database
+chromadb==1.5.9
+
+# Video & image processing
+opencv-python==5.0.0.93
+pillow==13.0.0
+numpy==2.4.6
+
+# Embeddings & ML runtime (google/embeddinggemma-2 on CUDA with bfloat16)
+sentence-transformers==6.2.0
+transformers==5.22.1
+accelerate==1.15.0
+torch==2.11.0+cu128

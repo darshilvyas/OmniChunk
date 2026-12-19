@@ -14,7 +14,7 @@ aiClient = genai.Client(
     api_key=os.environ["GOOGLE_API_KEY"],
     http_options={"api_version": "v1beta"},
 )
-DECISION_MODEL = "gemini-decision-1"
+DECISION_MODEL = "gemini-decision-2"
 DECISION_MIN_PROB = 0.50
 DECISION_MARGIN = 0.25
 
